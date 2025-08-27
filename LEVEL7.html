@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Traveler Game</title>
+    <link rel="stylesheet" href="LEVELS.css">
+</head>
+<body>
+    <div id="game-container">
+        <!-- Background image -->
+        <canvas id="gameCanvas" style="width: 100%; height: 100%;"></canvas>
+        <div id="gameOverModal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <h2 id="gameOverText"></h2>
+                <button id="replayButton">Replay Level 7</button>
+                <button id="moveToLevel2Button">Move to Level 8</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="control-container">
+        <div id="upper-section">
+            <input type="range" min="0.01" max="0.1" value="0.01" step="0.01" id="rocketSpeedSlider">
+            <div class="button" id="upButton" draggable="true" data-command="up">&#8593;</div>
+            <div class="button" id="downButton" draggable="true" data-command="down">&#8595;</div>
+            <div class="button" id="leftButton" draggable="true" data-command="left">&#8592;</div>
+            <div class="button" id="rightButton" draggable="true" data-command="right">&#8594;</div>
+        </div>
+        <div id="lower-section"></div>
+        <button id="run-button">RUN</button>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Adjustable rocket speed
+        let rocketSpeed = 0.01; // Initial speed
+        document.getElementById('rocketSpeedSlider').addEventListener('input', function () {
+            rocketSpeed = parseFloat(this.value);
+        });
+
+        // Game canvas setup
+        const canvas = document.getElementById('gameCanvas');
+        const renderer = new THREE.WebGLRenderer({ canvas });
+        renderer.setSize(window.innerWidth * 0.7, window.innerHeight);
+
+        // Set up Three.js scene
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Create a plane geometry for the background
+        const geometry = new THREE.PlaneGeometry(20, 20);
+
+        // Load the texture for the background
+        const textureLoader = new THREE.TextureLoader();
+        const texture = textureLoader.load('SPACE4.jpg');
+
+        // Apply the texture to the material
+        const material = new THREE.MeshBasicMaterial({ map: texture });
+        const backgroundPlane = new THREE.Mesh(geometry, material);
+        scene.add(backgroundPlane);
+
+        // Set camera position
+        camera.position.z = 5;
+
+        // Spaceship (2D Image)
+        const spaceshipTexture = new THREE.TextureLoader().load('ROCKET.png'); 
+        const spaceshipMaterial = new THREE.SpriteMaterial({ map: spaceshipTexture });
+        const spaceshipSprite = new THREE.Sprite(spaceshipMaterial);
+        spaceshipSprite.scale.set(1, 1, 1); 
+        spaceshipSprite.position.y = 1; 
+        spaceshipSprite.position.x = -4; 
+        scene.add(spaceshipSprite);
+
+        let movementCommands = [];
+
+        // Game logic
+        let isGameOver = false;
+
+        // Array to hold references to the asteroid sprites and their speeds
+        let asteroidSprites = [];
+
+        // Array to hold initial positions and speeds for each asteroid
+        const asteroidDetails = [
+            { x: 7, y: -2, speed: 0.01 },
+            { x: 5, y: 2, speed: 0.01 },
+            { x: 9, y: 0, speed: 0.02 },
+            { x: 12, y: 4, speed: 0.03 },
+            { x: 15, y: 7, speed: 0.02 }
+        ];
+
+        // Function to create a pattern of asteroids
+        function createAsteroidPattern() {
+            const numAsteroids = asteroidDetails.length; // Number of asteroids in the pattern
+
+            // Loop to create asteroids
+            for (let i = 0; i < numAsteroids; i++) {
+                const obstacleTexture = new THREE.TextureLoader().load('ASTEROID2.png');
+                const obstacleMaterial = new THREE.SpriteMaterial({ map: obstacleTexture });
+                const obstacleSprite = new THREE.Sprite(obstacleMaterial);
+                obstacleSprite.scale.set(1, 1, 1); // Set scale of the asteroid
+                obstacleSprite.position.x = asteroidDetails[i].x; // Set initial X position
+                obstacleSprite.position.y = asteroidDetails[i].y; // Set initial Y position
+                scene.add(obstacleSprite); // Add the asteroid to the scene
+                asteroidSprites.push({ sprite: obstacleSprite, speed: asteroidDetails[i].speed }); // Add the asteroid and its speed to the array
+            }
+        }
+
+        // Call the function to create the asteroid pattern
+        createAsteroidPattern();
+
+        // Move the asteroids
+        function moveAsteroids() {
+            for (let i = 0; i < asteroidSprites.length; i++) {
+                const asteroid = asteroidSprites[i];
+                asteroid.sprite.position.x -= asteroid.speed; // Move the asteroid horizontally
+                // If the asteroid goes off screen, reset its position
+                if (asteroid.sprite.position.x < -7) {
+                    asteroid.sprite.position.x = 9;
+                }
+            }
+        }
+
+// Collision detection
+function checkCollision() {
+    const spaceshipRadius = 0.3; // Assuming spaceship sprite radius
+    const asteroidRadius = 0.3; // Assuming asteroid sprite radius
+
+    const spaceshipPosition = new THREE.Vector2(spaceshipSprite.position.x, spaceshipSprite.position.y);
+
+    for (let i = 0; i < asteroidSprites.length; i++) {
+        const asteroidPosition = new THREE.Vector2(asteroidSprites[i].sprite.position.x, asteroidSprites[i].sprite.position.y);
+        const distance = spaceshipPosition.distanceTo(asteroidPosition);
+
+        // Calculate the sum of radii
+        const sumRadii = spaceshipRadius + asteroidRadius;
+
+        // Check if the distance between centers is less than the sum of radii
+        if (distance < sumRadii) {
+            isGameOver = true;
+            document.getElementById('gameOverModal').style.display = 'block'; // Show modal
+            document.getElementById('gameOverText').innerText = 'Game Over'; // Display game over message
+            document.getElementById('moveToLevel2Button').style.display = 'none'; // Hide Move to Level 2 button
+            return; // Stop checking for collision
+        }
+    }
+}
+
+        // Update and render loop
+        function animate() {
+            if (!isGameOver) {
+                // Move the spaceship forward
+                spaceshipSprite.position.x += rocketSpeed; // Adjust the speed as needed
+                moveAsteroids(); // Move the asteroids
+                // Limit spaceship's movement within the game window
+                const minX = -7; // Minimum X coordinate
+                const maxX = 7; // Maximum X coordinate
+                const minY = -5; // Minimum Y coordinate
+                const maxY = 5; // Maximum Y coordinate
+
+                // Check if spaceship reaches the end of the screen
+                if (spaceshipSprite.position.x >= maxX || spaceshipSprite.position.x <= minX || spaceshipSprite.position.y >= maxY || spaceshipSprite.position.y <= minY) {
+                    // Level 1 completed, show popup
+                    showLevelCompletePopup();
+                    return; // Stop animation
+                }
+
+                // Ensure spaceship stays within the boundaries
+                spaceshipSprite.position.x = Math.min(Math.max(spaceshipSprite.position.x, minX), maxX);
+                spaceshipSprite.position.y = Math.min(Math.max(spaceshipSprite.position.y, minY), maxY);
+
+                requestAnimationFrame(animate);
+                checkCollision();
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Run button functionality
+        document.getElementById('run-button').addEventListener('click', function () {
+            // Execute movement commands
+            for (let command of movementCommands) {
+                switch (command) {
+                    case 'up':
+                        spaceshipSprite.position.y += 0.8;
+                        break;
+                    case 'down':
+                        spaceshipSprite.position.y -= 0.8;
+                        break;
+                    case 'left':
+                        spaceshipSprite.position.x -= 0.8;
+                        break;
+                    case 'right':
+                        spaceshipSprite.position.x += 0.8;
+                        break;
+                }
+            }
+            // Reset movement commands after execution
+            movementCommands = [];
+        });
+
+        // Drag and drop functionality
+        document.querySelectorAll('.button').forEach(button => {
+            button.addEventListener('dragstart', function (event) {
+                event.dataTransfer.setData('text/plain', this.getAttribute('data-command'));
+            });
+        });
+
+        document.getElementById('lower-section').addEventListener('dragover', function (event) {
+            event.preventDefault();
+        });
+
+        // Drop event listener for the lower section
+        document.getElementById('lower-section').addEventListener('drop', function (event) {
+            event.preventDefault();
+            const buttonCommand = event.dataTransfer.getData('text/plain');
+            movementCommands.push(buttonCommand);
+            const newButton = document.createElement('div');
+            newButton.className = 'button';
+            newButton.innerHTML = document.getElementById(buttonCommand + 'Button').innerHTML;
+            newButton.setAttribute('data-command', buttonCommand);
+            this.appendChild(newButton);
+        });
+
+        // Function to show level complete popup
+        function showLevelCompletePopup() {
+            isGameOver = true; // Pause the game
+            document.getElementById('gameOverModal').style.display = 'block'; // Show modal
+            document.getElementById('gameOverText').innerText = 'Congratulations! Level 7 Completed';
+
+            // Update replay button functionality to restart level 1
+            document.getElementById('replayButton').addEventListener('click', function () {
+                location.reload(); // Reload the page to restart level 1
+            });
+
+            // Add move to level 2 button if not exists
+            const moveToLevel2Button = document.getElementById('moveToLevel2Button');
+            if (!moveToLevel2Button) {
+                const button = document.createElement('button');
+                button.id = 'moveToLevel2Button';
+                button.innerText = 'Move to Level 3 ';
+                document.querySelector('.modal-content').appendChild(button);
+                button.addEventListener('click', function () {
+                    // Move to level 2 logic goes here
+                    alert('Move to Level 2 clicked');
+                });
+            }
+        }
+
+        // Replay button functionality
+        document.getElementById('replayButton').addEventListener('click', function () {
+            location.reload(); // Reload the page to restart the game
+        });
+    </script>
+</body>
+</html>

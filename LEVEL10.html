@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Traveler Game</title>
+   <link rel="stylesheet" href="LEVELS.css">
+</head>
+<body>
+    <div id="game-container">
+        <!-- Background image -->
+        <canvas id="gameCanvas" style="width: 100%; height: 100%;"></canvas>
+        <div id="gameOverModal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <h2>Game Over!</h2>
+                <button id="replayButton">Replay</button>
+            </div>
+        </div>
+        <!-- Level completion modal -->
+        <div id="levelCompletionModal" class="modal">
+            <div class="modal-content">
+                <span class="close">&times;</span>
+                <h2>CHAPTER-1  Completed!</h2>
+                <p>Thank you for helping me survive!</p>
+                <img src="ROBOT.png" alt="Happy Robot" style="width: 250px; height: 250px;">
+            </div>
+        </div>
+    </div>
+
+    <div id="control-container">
+        <div id="upper-section">
+            <p>SURVIVE FOR 20 SEC</p>
+            <div class="button" id="upButton" draggable="true" data-command="up">&#8593;</div>
+            <div class="button" id="downButton" draggable="true" data-command="down">&#8595;</div>
+            <div class="button" id="leftButton" draggable="true" data-command="left">&#8592;</div>
+            <div class="button" id="rightButton" draggable="true" data-command="right">&#8594;</div>
+        </div>
+        <div id="lower-section"></div>
+        <button id="run-button">RUN</button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+
+        // Game canvas setup
+        const canvas = document.getElementById('gameCanvas');
+        const renderer = new THREE.WebGLRenderer({ canvas });
+        renderer.setSize(window.innerWidth * 0.7, window.innerHeight);
+
+        // Set up Three.js scene
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Create a cylinder geometry for the background
+        const geometry = new THREE.CylinderGeometry(500, 500, 1000, 64); // Adjust radius and height as needed
+
+        // Load the texture for the background
+        const textureLoader = new THREE.TextureLoader();
+        const texture = textureLoader.load('SPACE4.jpg'); // Replace 'AI.jpg' with your background image path
+
+        // Apply the texture to the material
+        const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.BackSide });
+        const backgroundCylinder = new THREE.Mesh(geometry, material);
+        scene.add(backgroundCylinder);
+
+        // Set camera position at the center of the cylinder
+        camera.position.z = 5;
+
+        // Spaceship (2D Image)
+        const spaceshipTexture = new THREE.TextureLoader().load('ROCKET.png'); // Replace 'ROCKET.png' with your spaceship image path
+        const spaceshipMaterial = new THREE.SpriteMaterial({ map: spaceshipTexture });
+        const spaceshipSprite = new THREE.Sprite(spaceshipMaterial);
+        spaceshipSprite.scale.set(1,1, 1); // Increase size of the rocket
+        spaceshipSprite.position.y = 1; // Start position
+        spaceshipSprite.position.x = -4; // Start position from the right side
+        scene.add(spaceshipSprite);
+
+        let movementCommands = [];
+        let elapsedTime = 0; // Track elapsed time
+        let isGameOver = false;
+
+        // Obstacles (Asteroids) (2D Image)
+        const obstacles = [];
+        function createObstacle() {
+            if (!isGameOver) {
+                const obstacleTexture = new THREE.TextureLoader().load('ASTEROID2.png'); // Replace 'ASTEROID.png' with your asteroid image path
+                const obstacleMaterial = new THREE.SpriteMaterial({ map: obstacleTexture });
+                const obstacleSprite = new THREE.Sprite(obstacleMaterial);
+                obstacleSprite.scale.set(1, 1, 1); // Increase size of the asteroid
+                obstacleSprite.position.x = 9; // Start from the right side
+                obstacleSprite.position.y = Math.random() * 10 - 5; // Randomize y position
+                scene.add(obstacleSprite);
+                obstacles.push(obstacleSprite);
+                setTimeout(createObstacle, Math.random() * 3000 + 1000); // Randomize obstacle creation interval
+            }
+        }
+        createObstacle();
+
+
+        // Collision detection
+        function checkCollision() {
+            const spaceshipRadius = 0.3; // Assuming spaceship sprite radius
+            const asteroidRadius = 0.3; // Assuming asteroid sprite radius
+
+            const spaceshipPosition = new THREE.Vector2(spaceshipSprite.position.x, spaceshipSprite.position.y);
+
+            for (let i = 0; i < obstacles.length; i++) {
+                const obstaclePosition = new THREE.Vector2(obstacles[i].position.x, obstacles[i].position.y);
+                const distance = spaceshipPosition.distanceTo(obstaclePosition);
+
+                // Calculate the sum of radii
+                const sumRadii = spaceshipRadius + asteroidRadius;
+
+                // Check if the distance between centers is less than the sum of radii
+                if (distance < sumRadii) {
+                    isGameOver = true;
+                    document.getElementById('gameOverModal').style.display = 'block'; // Show modal
+                    document.getElementById('gameOverText').innerText = 'Game Over'; // Display game over message
+                    document.getElementById('moveToLevel2Button').style.display = 'none'; // Hide Move to Level 2 button
+                    return; // Stop checking for collision
+                }
+            }
+        }
+
+        // Update and render loop
+        function animate() {
+            if (!isGameOver) {
+                // Increment elapsed time
+                elapsedTime += 1 / 60; // Assuming 60 FPS
+                
+                // Check if elapsed time reaches 30 seconds
+                if (elapsedTime >= 20) {
+                    // Show level completion modal
+                    document.getElementById('levelCompletionModal').style.display = 'block';
+                    // Stop the game
+                    isGameOver = true;
+                }
+
+                // Rotate the background cylinder to create the illusion of infinite movement
+                backgroundCylinder.rotation.y += 0.002;
+
+                for (let obstacle of obstacles) {
+                    obstacle.position.x -= 0.02; // Move obstacles to the left
+                    if (obstacle.position.x < -7) { // Respawn obstacle if it goes off screen
+                        obstacle.position.x = 5;
+                        obstacle.position.y = Math.random() * 10 - 5;
+                    }
+                }
+                requestAnimationFrame(animate);
+                checkCollision();
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Run button functionality
+        document.getElementById('run-button').addEventListener('click', function() {
+            // Execute movement commands
+            for (let command of movementCommands) {
+                switch (command) {
+                    case 'up':
+                        spaceshipSprite.position.y += 0.9;
+                        break;
+                    case 'down':
+                        spaceshipSprite.position.y -= 0.9;
+                        break;
+                    case 'left':
+                        spaceshipSprite.position.x -= 0.9;
+                        break;
+                    case 'right':
+                        spaceshipSprite.position.x += 0.9;
+                        break;
+                }
+            }
+            // Reset movement commands after execution
+            movementCommands = [];
+        });
+
+        // Drag and drop functionality
+        document.querySelectorAll('.button').forEach(button => {
+            button.addEventListener('dragstart', function(event) {
+                event.dataTransfer.setData('text/plain', this.getAttribute('data-command'));
+            });
+        });
+
+        document.getElementById('lower-section').addEventListener('dragover', function(event) {
+            event.preventDefault();
+        });
+
+        // Drop event listener for the lower section
+        document.getElementById('lower-section').addEventListener('drop', function(event) {
+            event.preventDefault();
+            const buttonCommand = event.dataTransfer.getData('text/plain');
+            movementCommands.push(buttonCommand);
+            const newButton = document.createElement('div');
+            newButton.className = 'button';
+            newButton.innerHTML = document.getElementById(buttonCommand + 'Button').innerHTML;
+            newButton.setAttribute('data-command', buttonCommand);
+            this.appendChild(newButton);
+        });
+
+        // Replay button functionality
+        document.getElementById('replayButton').addEventListener('click', function() {
+            location.reload(); // Reload the page to restart the game
+        });
+    </script>
+</body>
+</html>
